@@ -3,7 +3,7 @@
 """
 Filename: ECL_make_nc0.py
 Author: Bruce A. Fritz, NRL Code 7634
-Version: 1.1
+Version: 2.0
 Date:   v1.0  2023-03-20, Created
         v1.1  2024-12-17, Updated Header for git upload
         v2.0  2026-06-24, Major refactor 
@@ -166,7 +166,7 @@ def ECL_L0_analog(fname: str, ebyte: list) -> str:
     ncfile.source_1 = fbase_ext
     # ncfile.source_2 = 'TBD - Will be ISS telemetry file' # No ISS data here
     ncfile.filename = outname
-    ncfile.data_version = 'v1.0'
+    ncfile.data_version = 'v1.1' # post-refactor
     ### REQUIRED GLOBAL ATTRIBUTES
     ECL_global_attributes(ncfile)
     #
@@ -291,17 +291,23 @@ def ECL_L0_survey(fname: str, ebyte: list, unit: str) -> str:
     mip1 = xpc.convert_m1_byt2dec(getattr(ebyte, cfg['mip_m1']), 'MIP')
     #
     s_tip_byte = etb.breakout_suvm_packet(getattr(ebyte, cfg['suvm_tip']))
-    s_tip = spc.suvm_general_converter(s_tip_byte)
+    s_tip_g = spc.suvm_general_converter(s_tip_byte)
+    s_tip_b = spc.suvm_bootloader_converter(s_tip_byte)
+    s_tip_name = path.join(fpath, cfg['out_subdir'], f'{fbase}_{unit}_TIP_SVM_cmd_log.txt')
+    spc.suvm_command_log(s_tip_name, general=s_tip_g, bootloader=s_tip_b)
     s_mip_byte = etb.breakout_suvm_packet(getattr(ebyte, cfg['suvm_mip']))
-    s_mip = spc.suvm_general_converter(s_mip_byte)
+    s_mip_g = spc.suvm_general_converter(s_mip_byte)
+    s_mip_b = spc.suvm_bootloader_converter(s_mip_byte)
+    s_mip_name = path.join(fpath, cfg['out_subdir'], f'{fbase}_{unit}_MIP_SVM_cmd_log.txt')
+    spc.suvm_command_log(s_mip_name, general=s_mip_g, bootloader=s_mip_b)
     #
     # Define Dimensions
     ncfile.createDimension('TIP_M0_TIME', len(tip0.time))
     ncfile.createDimension('TIP_M1_TIME', len(tip1.time))
-    ncfile.createDimension('TIP_SUVM_TIME', len(s_tip.system_counter))
+    ncfile.createDimension('TIP_SUVM_TIME', len(s_tip_g.system_counter))
     ncfile.createDimension('MIP_M0_TIME', len(mip0.time))
     ncfile.createDimension('MIP_M1_TIME', len(mip1.time))
-    ncfile.createDimension('MIP_SUVM_TIME', len(s_mip.system_counter))
+    ncfile.createDimension('MIP_SUVM_TIME', len(s_mip_g.system_counter))
     #
     # Create Attributes
     #
@@ -407,66 +413,66 @@ def ECL_L0_survey(fname: str, ebyte: list, unit: str) -> str:
     """
     SUVM Variables
     """
-    _create_var(ncfile, 'TIP_SUVM_CCSDS_GPS_TIME', np.float64, 'TIP_SUVM_TIME', s_tip.H9_CCSDS_GPS_time, units='seconds', long_name='TIP_Scan_Mirror_CCSDS_GPS_time')
-    _create_var(ncfile, 'MIP_SUVM_CCSDS_GPS_TIME', np.float64, 'MIP_SUVM_TIME', s_mip.H9_CCSDS_GPS_time, units='seconds', long_name='MIP_Scan_Mirror_CCSDS_GPS_time')
-    _create_var(ncfile, 'TIP_SUVM_CCSDS_ECL_TIME', np.float64, 'TIP_SUVM_TIME', s_tip.H9_CCSDS_ECL_time, units='seconds', long_name='TIP_Scan_Mirror_CCSDS_ECLIPSE_GPS_time')
-    _create_var(ncfile, 'MIP_SUVM_CCSDS_ECL_TIME', np.float64, 'MIP_SUVM_TIME', s_mip.H9_CCSDS_ECL_time, units='seconds', long_name='MIP_Scan_Mirror_CCSDS_ECLIPSE_GPS_time')
-    _create_var(ncfile, 'TIP_SUVM_ECL_MOE_GPS_TIME', np.float64, 'TIP_SUVM_TIME', s_tip.ECL_MOE_GPS_time, units='seconds', long_name='TIP_Scan_Mirror_ECLIPSE_MOE_GPS_time')
-    _create_var(ncfile, 'MIP_SUVM_ECL_MOE_GPS_TIME', np.float64, 'MIP_SUVM_TIME', s_mip.ECL_MOE_GPS_time, units='seconds', long_name='MIP_Scan_Mirror_ECLIPSE_MOE_GPS_time')
-    _create_var(ncfile, 'TIP_SUVM_SEQUENCE', np.ubyte, 'TIP_SUVM_TIME', s_tip.sequence_count, long_name='TIP_Scan_Mirror_Sequence_Count')
-    _create_var(ncfile, 'MIP_SUVM_SEQUENCE', np.ubyte, 'MIP_SUVM_TIME', s_mip.sequence_count, long_name='MIP_Scan_Mirror_Sequence_Count')
-    _create_var(ncfile, 'TIP_SUVM_System_Counter', np.float64, 'TIP_SUVM_TIME', s_tip.system_counter, units='seconds', long_name='TIP_Scan_Mirror_System_Counter')
-    _create_var(ncfile, 'MIP_SUVM_System_Counter', np.float64, 'MIP_SUVM_TIME', s_mip.system_counter, units='seconds', long_name='MIP_Scan_Mirror_System_Counter')
-    _create_var(ncfile, 'TIP_SUVM_GPS_PPS', np.float64, 'TIP_SUVM_TIME', s_tip.gps_pps, units='seconds', long_name='TIP_Scan_Mirror_GPS_PPS')
-    _create_var(ncfile, 'MIP_SUVM_GPS_PPS', np.float64, 'MIP_SUVM_TIME', s_mip.gps_pps, units='seconds', long_name='MIP_Scan_Mirror_GPS_PPS')
-    _create_var(ncfile, 'TIP_SUVM_LAST_COMMAND_STATUS', np.ubyte, 'TIP_SUVM_TIME', s_tip.last_cmd_status, long_name='TIP_Scan_Mirror_Last_Command_Status')
-    _create_var(ncfile, 'MIP_SUVM_LAST_COMMAND_STATUS', np.ubyte, 'MIP_SUVM_TIME', s_mip.last_cmd_status, long_name='MIP_Scan_Mirror_Last_Command_Status')
-    _create_var(ncfile, 'TIP_SUVM_LAST_COMMAND_ID', np.ubyte, 'TIP_SUVM_TIME', s_tip.last_cmd_id, long_name='TIP_Scan_Mirror_Last_Command_ID')
-    _create_var(ncfile, 'MIP_SUVM_LAST_COMMAND_ID', np.ubyte, 'MIP_SUVM_TIME', s_mip.last_cmd_id, long_name='MIP_Scan_Mirror_Last_Command_ID')
-    _create_var(ncfile, 'TIP_SUVM_LAST_OP_CODE', np.ubyte, 'TIP_SUVM_TIME', s_tip.last_cmd_opcode, long_name='TIP_Scan_Mirror_Last_Command_Op_Code')
-    _create_var(ncfile, 'MIP_SUVM_LAST_OP_CODE', np.ubyte, 'MIP_SUVM_TIME', s_mip.last_cmd_opcode, long_name='MIP_Scan_Mirror_Last_Command_Op_Code')
-    _create_var(ncfile, 'TIP_SUVM_LAST_CMD_TIME', np.float64, 'TIP_SUVM_TIME', s_tip.last_cmd_time, units='seconds', long_name='TIP_Scan_Mirror_Last_Command_Time')
-    _create_var(ncfile, 'MIP_SUVM_LAST_CMD_TIME', np.float64, 'MIP_SUVM_TIME', s_mip.last_cmd_time, units='seconds', long_name='MIP_Scan_Mirror_Last_Command_Time')
-    _create_var(ncfile, 'TIP_SUVM_LAST_CMD_SUCCESS', np.ubyte, 'TIP_SUVM_TIME', s_tip.cmd_success, long_name='TIP_Scan_Mirror_Last_Command_Success')
-    _create_var(ncfile, 'MIP_SUVM_LAST_CMD_SUCCESS', np.ubyte, 'MIP_SUVM_TIME', s_mip.cmd_success, long_name='MIP_Scan_Mirror_Last_Command_Success')
-    _create_var(ncfile, 'TIP_SUVM_LAST_CMD_FAIL', np.ubyte, 'TIP_SUVM_TIME', s_tip.cmd_fail, long_name='TIP_Scan_Mirror_Last_Command_Fail')
-    _create_var(ncfile, 'MIP_SUVM_LAST_CMD_FAIL', np.ubyte, 'MIP_SUVM_TIME', s_mip.cmd_fail, long_name='MIP_Scan_Mirror_Last_Command_Fail')
-    _create_var(ncfile, 'TIP_SUVM_LAST_CRC', np.uint32, 'TIP_SUVM_TIME', s_tip.last_crc, long_name='TIP_Scan_Mirror_Last_CRC')
-    _create_var(ncfile, 'MIP_SUVM_LAST_CRC', np.uint32, 'MIP_SUVM_TIME', s_mip.last_crc, long_name='MIP_Scan_Mirror_Last_CRC')
-    _create_var(ncfile, 'TIP_SUVM_V5_IMON', np.float32, 'TIP_SUVM_TIME', s_tip.V5_IMON, units='Amperes', long_name='TIP_Scan_Mirror_5V_Current_Monitor')
-    _create_var(ncfile, 'MIP_SUVM_V5_IMON', np.float32, 'MIP_SUVM_TIME', s_mip.V5_IMON, units='Amperes', long_name='MIP_Scan_Mirror_5V_Current_Monitor')
-    _create_var(ncfile, 'TIP_SUVM_V5_VMON', np.float32, 'TIP_SUVM_TIME', s_tip.V5_VMON, units='Volts', long_name='TIP_Scan_Mirror_5V_Voltage_Monitor')
-    _create_var(ncfile, 'MIP_SUVM_V5_VMON', np.float32, 'MIP_SUVM_TIME', s_mip.V5_VMON, units='Volts', long_name='MIP_Scan_Mirror_5V_Voltage_Monitor')
-    _create_var(ncfile, 'TIP_SUVM_V3_IMON', np.float32, 'TIP_SUVM_TIME', s_tip.V3_IMON, units='Amperes', long_name='TIP_Scan_Mirror_3V_Current_Monitor')
-    _create_var(ncfile, 'MIP_SUVM_V3_IMON', np.float32, 'MIP_SUVM_TIME', s_mip.V3_IMON, units='Amperes', long_name='MIP_Scan_Mirror_3V_Current_Monitor')
-    _create_var(ncfile, 'TIP_SUVM_V3_VMON', np.float32, 'TIP_SUVM_TIME', s_tip.V3_VMON, units='Volts', long_name='TIP_Scan_Mirror_3V_Voltage_Monitor')
-    _create_var(ncfile, 'MIP_SUVM_V3_VMON', np.float32, 'MIP_SUVM_TIME', s_mip.V3_VMON, units='Volts', long_name='MIP_Scan_Mirror_3V_Voltage_Monitor')
-    _create_var(ncfile, 'TIP_SUVM_V22_IMON', np.float32, 'TIP_SUVM_TIME', s_tip.V22_IMON, units='Amperes', long_name='TIP_Scan_Mirror_22V_Current_Monitor')
-    _create_var(ncfile, 'MIP_SUVM_V22_IMON', np.float32, 'MIP_SUVM_TIME', s_mip.V22_IMON, units='Amperes', long_name='MIP_Scan_Mirror_22V_Current_Monitor')
-    _create_var(ncfile, 'TIP_SUVM_V22_VMON', np.float32, 'TIP_SUVM_TIME', s_tip.V22_VMON, units='Volts', long_name='TIP_Scan_Mirror_22V_Voltage_Monitor')
-    _create_var(ncfile, 'MIP_SUVM_V22_VMON', np.float32, 'MIP_SUVM_TIME', s_mip.V22_VMON, units='Volts', long_name='MIP_Scan_Mirror_22V_Voltage_Monitor')
-    _create_var(ncfile, 'TIP_SUVM_MOTOR_IMON', np.float32, 'TIP_SUVM_TIME', s_tip.MOTOR_IMON, units='Amperes', long_name='TIP_Scan_Mirror_Motor_Current_Monitor')
-    _create_var(ncfile, 'MIP_SUVM_MOTOR_IMON', np.float32, 'MIP_SUVM_TIME', s_mip.MOTOR_IMON, units='Amperes', long_name='MIP_Scan_Mirror_Motor_Current_Monitor')
-    _create_var(ncfile, 'TIP_SUVM_TEMP', np.float32, 'TIP_SUVM_TIME', s_tip.temperature, units='Celsius', long_name='TIP_Scan_Mirror_Temperature')
-    _create_var(ncfile, 'MIP_SUVM_TEMP', np.float32, 'MIP_SUVM_TIME', s_mip.temperature, units='Celsius', long_name='MIP_Scan_Mirror_Temperature')
-    _create_var(ncfile, 'TIP_SUVM_ENCODER_ZERO_OFFSET', np.short, 'TIP_SUVM_TIME', s_tip.encoder_zero_offset, long_name='TIP_Scan_Mirror_Encoder_Zero_Offset')
-    _create_var(ncfile, 'MIP_SUVM_ENCODER_ZERO_OFFSET', np.short, 'MIP_SUVM_TIME', s_mip.encoder_zero_offset, long_name='MIP_Scan_Mirror_Encoder_Zero_Offset')
-    _create_var(ncfile, 'TIP_SUVM_ENCODER_CURRENT_CT', np.short, 'TIP_SUVM_TIME', s_tip.encoder_current_ct, long_name='TIP_Scan_Mirror_Encoder_Current_Count')
-    _create_var(ncfile, 'MIP_SUVM_ENCODER_CURRENT_CT', np.short, 'MIP_SUVM_TIME', s_mip.encoder_current_ct, long_name='MIP_Scan_Mirror_Encoder_Current_Count')
-    _create_var(ncfile, 'TIP_SUVM_ENCODER_TARGET', np.short, 'TIP_SUVM_TIME', s_tip.encoder_target, long_name='TIP_Scan_Mirror_Encoder_Target')
-    _create_var(ncfile, 'MIP_SUVM_ENCODER_TARGET', np.short, 'MIP_SUVM_TIME', s_mip.encoder_target, long_name='MIP_Scan_Mirror_Encoder_Target')
-    _create_var(ncfile, 'TIP_SUVM_ENCODER_PROFILE_INDEX', np.uint16, 'TIP_SUVM_TIME', s_tip.profile_index, long_name='TIP_Scan_Mirror_Encoder_Profile_Index')
-    _create_var(ncfile, 'MIP_SUVM_ENCODER_PROFILE_INDEX', np.uint16, 'MIP_SUVM_TIME', s_mip.profile_index, long_name='MIP_Scan_Mirror_Encoder_Profile_Index')
-    _create_var(ncfile, 'TIP_SUVM_PWM_RATE', np.uint32, 'TIP_SUVM_TIME', s_tip.pwm_rate, units='Hz', long_name='TIP_Scan_Mirror_Motor_PWM_Rate')
-    _create_var(ncfile, 'MIP_SUVM_PWM_RATE', np.uint32, 'MIP_SUVM_TIME', s_mip.pwm_rate, units='Hz', long_name='MIP_Scan_Mirror_Motor_PWM_Rate')
-    _create_var(ncfile, 'TIP_SUVM_PWM_CTS_REMAIN', np.uint32, 'TIP_SUVM_TIME', s_tip.pwm_counts_remain, long_name='TIP_Scan_Mirror_Motor_PWM_Counts_Remain')
-    _create_var(ncfile, 'MIP_SUVM_PWM_CTS_REMAIN', np.uint32, 'MIP_SUVM_TIME', s_mip.pwm_counts_remain, long_name='MIP_Scan_Mirror_Motor_PWM_Counts_Remain')
-    _create_var(ncfile, 'TIP_SUVM_CRC', np.uint32, 'TIP_SUVM_TIME', s_tip.crc, long_name='TIP_Scan_Mirror_CRC')
-    _create_var(ncfile, 'MIP_SUVM_CRC', np.uint32, 'MIP_SUVM_TIME', s_mip.crc, long_name='MIP_Scan_Mirror_CRC')
-    _create_var(ncfile, 'TIP_SUVM_ENCODER_ANGLE', np.float32, 'TIP_SUVM_TIME', s_tip.encoder_angle, units='Degrees', long_name='TIP_Scan_Mirror_Encoder_Angle')
-    _create_var(ncfile, 'MIP_SUVM_ENCODER_ANGLE', np.float32, 'MIP_SUVM_TIME', s_mip.encoder_angle, units='Degrees', long_name='MIP_Scan_Mirror_Encoder_Angle')
-    _create_var(ncfile, 'TIP_SUVM_ENCODER_TARGET_ANGLE', np.float32, 'TIP_SUVM_TIME', s_tip.target_angle, units='Degrees', long_name='TIP_Scan_Mirror_Encoder_Target_Angle')
-    _create_var(ncfile, 'MIP_SUVM_ENCODER_TARGET_ANGLE', np.float32, 'MIP_SUVM_TIME', s_mip.target_angle, units='Degrees', long_name='MIP_Scan_Mirror_Encoder_Target_Angle')
+    _create_var(ncfile, 'TIP_SUVM_CCSDS_GPS_TIME', np.float64, 'TIP_SUVM_TIME', s_tip_g.H9_CCSDS_GPS_time, units='seconds', long_name='TIP_Scan_Mirror_CCSDS_GPS_time')
+    _create_var(ncfile, 'MIP_SUVM_CCSDS_GPS_TIME', np.float64, 'MIP_SUVM_TIME', s_mip_g.H9_CCSDS_GPS_time, units='seconds', long_name='MIP_Scan_Mirror_CCSDS_GPS_time')
+    _create_var(ncfile, 'TIP_SUVM_CCSDS_ECL_TIME', np.float64, 'TIP_SUVM_TIME', s_tip_g.H9_CCSDS_ECL_time, units='seconds', long_name='TIP_Scan_Mirror_CCSDS_ECLIPSE_GPS_time')
+    _create_var(ncfile, 'MIP_SUVM_CCSDS_ECL_TIME', np.float64, 'MIP_SUVM_TIME', s_mip_g.H9_CCSDS_ECL_time, units='seconds', long_name='MIP_Scan_Mirror_CCSDS_ECLIPSE_GPS_time')
+    _create_var(ncfile, 'TIP_SUVM_ECL_MOE_GPS_TIME', np.float64, 'TIP_SUVM_TIME', s_tip_g.ECL_MOE_GPS_time, units='seconds', long_name='TIP_Scan_Mirror_ECLIPSE_MOE_GPS_time')
+    _create_var(ncfile, 'MIP_SUVM_ECL_MOE_GPS_TIME', np.float64, 'MIP_SUVM_TIME', s_mip_g.ECL_MOE_GPS_time, units='seconds', long_name='MIP_Scan_Mirror_ECLIPSE_MOE_GPS_time')
+    _create_var(ncfile, 'TIP_SUVM_SEQUENCE', np.ubyte, 'TIP_SUVM_TIME', s_tip_g.sequence_count, long_name='TIP_Scan_Mirror_Sequence_Count')
+    _create_var(ncfile, 'MIP_SUVM_SEQUENCE', np.ubyte, 'MIP_SUVM_TIME', s_mip_g.sequence_count, long_name='MIP_Scan_Mirror_Sequence_Count')
+    _create_var(ncfile, 'TIP_SUVM_System_Counter', np.float64, 'TIP_SUVM_TIME', s_tip_g.system_counter, units='seconds', long_name='TIP_Scan_Mirror_System_Counter')
+    _create_var(ncfile, 'MIP_SUVM_System_Counter', np.float64, 'MIP_SUVM_TIME', s_mip_g.system_counter, units='seconds', long_name='MIP_Scan_Mirror_System_Counter')
+    _create_var(ncfile, 'TIP_SUVM_GPS_PPS', np.float64, 'TIP_SUVM_TIME', s_tip_g.gps_pps, units='seconds', long_name='TIP_Scan_Mirror_GPS_PPS')
+    _create_var(ncfile, 'MIP_SUVM_GPS_PPS', np.float64, 'MIP_SUVM_TIME', s_mip_g.gps_pps, units='seconds', long_name='MIP_Scan_Mirror_GPS_PPS')
+    _create_var(ncfile, 'TIP_SUVM_LAST_COMMAND_STATUS', np.ubyte, 'TIP_SUVM_TIME', s_tip_g.last_cmd_status, long_name='TIP_Scan_Mirror_Last_Command_Status')
+    _create_var(ncfile, 'MIP_SUVM_LAST_COMMAND_STATUS', np.ubyte, 'MIP_SUVM_TIME', s_mip_g.last_cmd_status, long_name='MIP_Scan_Mirror_Last_Command_Status')
+    _create_var(ncfile, 'TIP_SUVM_LAST_COMMAND_ID', np.ubyte, 'TIP_SUVM_TIME', s_tip_g.last_cmd_id, long_name='TIP_Scan_Mirror_Last_Command_ID')
+    _create_var(ncfile, 'MIP_SUVM_LAST_COMMAND_ID', np.ubyte, 'MIP_SUVM_TIME', s_mip_g.last_cmd_id, long_name='MIP_Scan_Mirror_Last_Command_ID')
+    _create_var(ncfile, 'TIP_SUVM_LAST_OP_CODE', np.ubyte, 'TIP_SUVM_TIME', s_tip_g.last_cmd_opcode, long_name='TIP_Scan_Mirror_Last_Command_Op_Code')
+    _create_var(ncfile, 'MIP_SUVM_LAST_OP_CODE', np.ubyte, 'MIP_SUVM_TIME', s_mip_g.last_cmd_opcode, long_name='MIP_Scan_Mirror_Last_Command_Op_Code')
+    _create_var(ncfile, 'TIP_SUVM_LAST_CMD_TIME', np.float64, 'TIP_SUVM_TIME', s_tip_g.last_cmd_time, units='seconds', long_name='TIP_Scan_Mirror_Last_Command_Time')
+    _create_var(ncfile, 'MIP_SUVM_LAST_CMD_TIME', np.float64, 'MIP_SUVM_TIME', s_mip_g.last_cmd_time, units='seconds', long_name='MIP_Scan_Mirror_Last_Command_Time')
+    _create_var(ncfile, 'TIP_SUVM_LAST_CMD_SUCCESS', np.ubyte, 'TIP_SUVM_TIME', s_tip_g.cmd_success, long_name='TIP_Scan_Mirror_Last_Command_Success')
+    _create_var(ncfile, 'MIP_SUVM_LAST_CMD_SUCCESS', np.ubyte, 'MIP_SUVM_TIME', s_mip_g.cmd_success, long_name='MIP_Scan_Mirror_Last_Command_Success')
+    _create_var(ncfile, 'TIP_SUVM_LAST_CMD_FAIL', np.ubyte, 'TIP_SUVM_TIME', s_tip_g.cmd_fail, long_name='TIP_Scan_Mirror_Last_Command_Fail')
+    _create_var(ncfile, 'MIP_SUVM_LAST_CMD_FAIL', np.ubyte, 'MIP_SUVM_TIME', s_mip_g.cmd_fail, long_name='MIP_Scan_Mirror_Last_Command_Fail')
+    _create_var(ncfile, 'TIP_SUVM_LAST_CRC', np.uint32, 'TIP_SUVM_TIME', s_tip_g.last_crc, long_name='TIP_Scan_Mirror_Last_CRC')
+    _create_var(ncfile, 'MIP_SUVM_LAST_CRC', np.uint32, 'MIP_SUVM_TIME', s_mip_g.last_crc, long_name='MIP_Scan_Mirror_Last_CRC')
+    _create_var(ncfile, 'TIP_SUVM_V5_IMON', np.float32, 'TIP_SUVM_TIME', s_tip_g.V5_IMON, units='Amperes', long_name='TIP_Scan_Mirror_5V_Current_Monitor')
+    _create_var(ncfile, 'MIP_SUVM_V5_IMON', np.float32, 'MIP_SUVM_TIME', s_mip_g.V5_IMON, units='Amperes', long_name='MIP_Scan_Mirror_5V_Current_Monitor')
+    _create_var(ncfile, 'TIP_SUVM_V5_VMON', np.float32, 'TIP_SUVM_TIME', s_tip_g.V5_VMON, units='Volts', long_name='TIP_Scan_Mirror_5V_Voltage_Monitor')
+    _create_var(ncfile, 'MIP_SUVM_V5_VMON', np.float32, 'MIP_SUVM_TIME', s_mip_g.V5_VMON, units='Volts', long_name='MIP_Scan_Mirror_5V_Voltage_Monitor')
+    _create_var(ncfile, 'TIP_SUVM_V3_IMON', np.float32, 'TIP_SUVM_TIME', s_tip_g.V3_IMON, units='Amperes', long_name='TIP_Scan_Mirror_3V_Current_Monitor')
+    _create_var(ncfile, 'MIP_SUVM_V3_IMON', np.float32, 'MIP_SUVM_TIME', s_mip_g.V3_IMON, units='Amperes', long_name='MIP_Scan_Mirror_3V_Current_Monitor')
+    _create_var(ncfile, 'TIP_SUVM_V3_VMON', np.float32, 'TIP_SUVM_TIME', s_tip_g.V3_VMON, units='Volts', long_name='TIP_Scan_Mirror_3V_Voltage_Monitor')
+    _create_var(ncfile, 'MIP_SUVM_V3_VMON', np.float32, 'MIP_SUVM_TIME', s_mip_g.V3_VMON, units='Volts', long_name='MIP_Scan_Mirror_3V_Voltage_Monitor')
+    _create_var(ncfile, 'TIP_SUVM_V22_IMON', np.float32, 'TIP_SUVM_TIME', s_tip_g.V22_IMON, units='Amperes', long_name='TIP_Scan_Mirror_22V_Current_Monitor')
+    _create_var(ncfile, 'MIP_SUVM_V22_IMON', np.float32, 'MIP_SUVM_TIME', s_mip_g.V22_IMON, units='Amperes', long_name='MIP_Scan_Mirror_22V_Current_Monitor')
+    _create_var(ncfile, 'TIP_SUVM_V22_VMON', np.float32, 'TIP_SUVM_TIME', s_tip_g.V22_VMON, units='Volts', long_name='TIP_Scan_Mirror_22V_Voltage_Monitor')
+    _create_var(ncfile, 'MIP_SUVM_V22_VMON', np.float32, 'MIP_SUVM_TIME', s_mip_g.V22_VMON, units='Volts', long_name='MIP_Scan_Mirror_22V_Voltage_Monitor')
+    _create_var(ncfile, 'TIP_SUVM_MOTOR_IMON', np.float32, 'TIP_SUVM_TIME', s_tip_g.MOTOR_IMON, units='Amperes', long_name='TIP_Scan_Mirror_Motor_Current_Monitor')
+    _create_var(ncfile, 'MIP_SUVM_MOTOR_IMON', np.float32, 'MIP_SUVM_TIME', s_mip_g.MOTOR_IMON, units='Amperes', long_name='MIP_Scan_Mirror_Motor_Current_Monitor')
+    _create_var(ncfile, 'TIP_SUVM_TEMP', np.float32, 'TIP_SUVM_TIME', s_tip_g.temperature, units='Celsius', long_name='TIP_Scan_Mirror_Temperature')
+    _create_var(ncfile, 'MIP_SUVM_TEMP', np.float32, 'MIP_SUVM_TIME', s_mip_g.temperature, units='Celsius', long_name='MIP_Scan_Mirror_Temperature')
+    _create_var(ncfile, 'TIP_SUVM_ENCODER_ZERO_OFFSET', np.short, 'TIP_SUVM_TIME', s_tip_g.encoder_zero_offset, long_name='TIP_Scan_Mirror_Encoder_Zero_Offset')
+    _create_var(ncfile, 'MIP_SUVM_ENCODER_ZERO_OFFSET', np.short, 'MIP_SUVM_TIME', s_mip_g.encoder_zero_offset, long_name='MIP_Scan_Mirror_Encoder_Zero_Offset')
+    _create_var(ncfile, 'TIP_SUVM_ENCODER_CURRENT_CT', np.short, 'TIP_SUVM_TIME', s_tip_g.encoder_current_ct, long_name='TIP_Scan_Mirror_Encoder_Current_Count')
+    _create_var(ncfile, 'MIP_SUVM_ENCODER_CURRENT_CT', np.short, 'MIP_SUVM_TIME', s_mip_g.encoder_current_ct, long_name='MIP_Scan_Mirror_Encoder_Current_Count')
+    _create_var(ncfile, 'TIP_SUVM_ENCODER_TARGET', np.short, 'TIP_SUVM_TIME', s_tip_g.encoder_target, long_name='TIP_Scan_Mirror_Encoder_Target')
+    _create_var(ncfile, 'MIP_SUVM_ENCODER_TARGET', np.short, 'MIP_SUVM_TIME', s_mip_g.encoder_target, long_name='MIP_Scan_Mirror_Encoder_Target')
+    _create_var(ncfile, 'TIP_SUVM_ENCODER_PROFILE_INDEX', np.uint16, 'TIP_SUVM_TIME', s_tip_g.profile_index, long_name='TIP_Scan_Mirror_Encoder_Profile_Index')
+    _create_var(ncfile, 'MIP_SUVM_ENCODER_PROFILE_INDEX', np.uint16, 'MIP_SUVM_TIME', s_mip_g.profile_index, long_name='MIP_Scan_Mirror_Encoder_Profile_Index')
+    _create_var(ncfile, 'TIP_SUVM_PWM_RATE', np.uint32, 'TIP_SUVM_TIME', s_tip_g.pwm_rate, units='Hz', long_name='TIP_Scan_Mirror_Motor_PWM_Rate')
+    _create_var(ncfile, 'MIP_SUVM_PWM_RATE', np.uint32, 'MIP_SUVM_TIME', s_mip_g.pwm_rate, units='Hz', long_name='MIP_Scan_Mirror_Motor_PWM_Rate')
+    _create_var(ncfile, 'TIP_SUVM_PWM_CTS_REMAIN', np.uint32, 'TIP_SUVM_TIME', s_tip_g.pwm_counts_remain, long_name='TIP_Scan_Mirror_Motor_PWM_Counts_Remain')
+    _create_var(ncfile, 'MIP_SUVM_PWM_CTS_REMAIN', np.uint32, 'MIP_SUVM_TIME', s_mip_g.pwm_counts_remain, long_name='MIP_Scan_Mirror_Motor_PWM_Counts_Remain')
+    _create_var(ncfile, 'TIP_SUVM_CRC', np.uint32, 'TIP_SUVM_TIME', s_tip_g.crc, long_name='TIP_Scan_Mirror_CRC')
+    _create_var(ncfile, 'MIP_SUVM_CRC', np.uint32, 'MIP_SUVM_TIME', s_mip_g.crc, long_name='MIP_Scan_Mirror_CRC')
+    _create_var(ncfile, 'TIP_SUVM_ENCODER_ANGLE', np.float32, 'TIP_SUVM_TIME', s_tip_g.encoder_angle, units='Degrees', long_name='TIP_Scan_Mirror_Encoder_Angle')
+    _create_var(ncfile, 'MIP_SUVM_ENCODER_ANGLE', np.float32, 'MIP_SUVM_TIME', s_mip_g.encoder_angle, units='Degrees', long_name='MIP_Scan_Mirror_Encoder_Angle')
+    _create_var(ncfile, 'TIP_SUVM_ENCODER_TARGET_ANGLE', np.float32, 'TIP_SUVM_TIME', s_tip_g.target_angle, units='Degrees', long_name='TIP_Scan_Mirror_Encoder_Target_Angle')
+    _create_var(ncfile, 'MIP_SUVM_ENCODER_TARGET_ANGLE', np.float32, 'MIP_SUVM_TIME', s_mip_g.target_angle, units='Degrees', long_name='MIP_Scan_Mirror_Encoder_Target_Angle')
     #
     # print(ncfile)
     ncfile.close()
@@ -726,18 +732,18 @@ def print_L0_ECLIPSE_summary(ebyte: list, iss_byte: list[bytearray], rtdir: str)
     print(f'Generating L0 logfile: ... {filename}')
 
     header = 'YYYY/MM/DD DOY n_iiba n_iibc \
-n_lrt_ta n_hrt_ta n_aux_ta hvv_ta n_svm_ta \
-n_lrt_ma n_hrt_ma n_aux_ma hvv_ma n_svm_ma \
-n_lrt_tc n_hrt_tc n_aux_tc hvv_tc n_svm_tc \
-n_lrt_mc n_hrt_mc n_aux_mc hvv_mc n_svm_mc\n'
-    print(header)
+        n_lrt_ta n_hrt_ta n_aux_ta hvv_ta n_svm_ta \
+        n_lrt_ma n_hrt_ma n_aux_ma hvv_ma n_svm_ma \
+        n_lrt_tc n_hrt_tc n_aux_tc hvv_tc n_svm_tc \
+        n_lrt_mc n_hrt_mc n_aux_mc hvv_mc n_svm_mc\n'
+    # print(header)
 
     dout = f'{ymd} {doy} {n_iiba} {n_iibc} \
-{n_lrt_ta} {n_hrt_ta} {n_aux_ta} {hvv_ta} {n_svm_ta} \
-{n_lrt_ma} {n_hrt_ma} {n_aux_ma} {hvv_ma} {n_svm_ma} \
-{n_lrt_tc} {n_hrt_tc} {n_aux_tc} {hvv_tc} {n_svm_tc} \
-{n_lrt_mc} {n_hrt_mc} {n_aux_mc} {hvv_mc} {n_svm_mc}'
-    print(dout)
+        {n_lrt_ta} {n_hrt_ta} {n_aux_ta} {hvv_ta} {n_svm_ta} \
+        {n_lrt_ma} {n_hrt_ma} {n_aux_ma} {hvv_ma} {n_svm_ma} \
+        {n_lrt_tc} {n_hrt_tc} {n_aux_tc} {hvv_tc} {n_svm_tc} \
+        {n_lrt_mc} {n_hrt_mc} {n_aux_mc} {hvv_mc} {n_svm_mc}'
+    # print(dout)
 
     with open(filename, 'w') as fp:
         fp.write(header)
@@ -751,7 +757,7 @@ n_lrt_mc n_hrt_mc n_aux_mc hvv_mc n_svm_mc\n'
 def main() -> None:
     eclpath = 'D:/ECLIPSE/flt/'
     YYYY = 2026
-    for DOY in range(174, 175):
+    for DOY in range(328, 329):
         tic = time.time()
         # Change f-string to f'{DOY:03}' to make a 3 char string with 0-padding
         ecl_load = f'{eclpath}RAW_OUT/NRL_1729_{YYYY}{DOY:03}.out'

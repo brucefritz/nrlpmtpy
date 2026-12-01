@@ -540,3 +540,60 @@ def suvm_general_converter(s: list) -> suvm_general_packet:
         print(' Encoder data all good ... ')
 
     return gn
+
+def suvm_command_log(output_file: str, **packets) -> None:
+    """
+    Write a GPS-time-ordered text log of all unique SUVM commands found across
+    any combination of parsed packet objects.
+
+    Packet types that carry the full command housekeeping fields
+    (last_cmd_status, last_cmd_id, last_cmd_opcode, last_cmd_time) contribute
+    one log entry per unique cmd_time value.  Entries for the same command
+    appearing in multiple packet types are collapsed by keying on last_cmd_time.
+    Entries where last_cmd_time == 0 (uninitialised / no command yet) are
+    silently skipped.
+
+    Parameters
+    ----------
+    output_file : str
+        Path to the output log file (created or overwritten).
+    **packets : suvm_*_packet
+        Any mix of parsed SUVM packet objects, e.g.
+            suvm_command_log('cmds.log', bootloader=bt, general=gn)
+        Packet types lacking the required fields are silently skipped.
+    """
+    REQUIRED = ('H9_CCSDS_GPS_time', 'last_cmd_status',
+                'last_cmd_id', 'last_cmd_opcode', 'last_cmd_time')
+
+    entries = {}  # keyed on cmd_time (float) to deduplicate across packet types
+    for pkt_name, pkt in packets.items():
+        if not all(hasattr(pkt, f) for f in REQUIRED):
+            continue
+        n = len(pkt.H9_CCSDS_GPS_time)
+        for i in range(n):
+            ct = float(pkt.last_cmd_time[i])
+            if ct == 0.0:
+                continue
+            if ct not in entries:
+                entries[ct] = (
+                    float(pkt.H9_CCSDS_GPS_time[i]),
+                    int(pkt.last_cmd_status[i]),
+                    int(pkt.last_cmd_id[i]),
+                    int(pkt.last_cmd_opcode[i]),
+                    ct,
+                )
+
+    sorted_entries = sorted(entries.values(), key=lambda e: e[0])
+
+    with open(output_file, 'w') as f:
+        f.write('SUVM Command Log\n')
+        f.write(f'{len(sorted_entries)} unique command entries\n')
+        f.write('-' * 72 + '\n')
+        f.write(f'{"GPS Time":>18}  {"Cmd Time (s)":>14}  '
+                f'{"Status":>6}  {"ID":>4}  {"Opcode":>8}\n')
+        f.write('-' * 72 + '\n')
+        for gps, status, cmd_id, opcode, cmd_time in sorted_entries:
+            f.write(f'{gps:18.3f}  {cmd_time:14.3f}  '
+                    f'{status:6d}  {cmd_id:4d}  {opcode:8d}\n')
+
+    print(f'  SUVM command log written: {len(sorted_entries)} entries -> {output_file}')
